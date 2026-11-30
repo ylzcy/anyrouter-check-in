@@ -251,7 +251,11 @@ def get_user_info(client, headers, user_info_url: str):
 					'used_quota': used_quota,
 					'display': f':money: Current balance: ${quota}, Used: ${used_quota}',
 				}
-		return {'success': False, 'error': f'Failed to get user info: HTTP {response.status_code}'}
+		return {
+			'success': False,
+			'status_code': response.status_code,
+			'error': f'Failed to get user info: HTTP {response.status_code}',
+		}
 	except Exception as e:
 		return {'success': False, 'error': f'Failed to get user info: {str(e)[:50]}...'}
 
@@ -450,6 +454,15 @@ def run_check_in_requests(
 
 			user_info_url = f'{provider_config.domain}{provider_config.user_info_path}'
 			user_info_before = get_user_info(client, headers, user_info_url)
+			if (
+				provider_config.domain.rstrip('/') == 'https://anyrouter.top'
+				and provider_config.user_info_path == '/api/user/self'
+				and user_info_before.get('status_code') == httpx.codes.UNAUTHORIZED
+			):
+				user_info_before['error'] = 'AnyRouter rejected authentication at /api/user/self (HTTP 401)'
+				print(f'[FAILED] {account_name}: {user_info_before["error"]}')
+				return False, user_info_before, None
+
 			if user_info_before and user_info_before.get('success'):
 				print(user_info_before['display'])
 			elif user_info_before:
