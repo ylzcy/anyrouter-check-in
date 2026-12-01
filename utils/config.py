@@ -5,7 +5,7 @@
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict, List, Literal
 
 
@@ -155,12 +155,14 @@ class AccountConfig:
 	name: str | None = None
 	email: str | None = None
 	password: str | None = None
+	access_token: str | None = field(default=None, repr=False)
 
 	@classmethod
 	def from_dict(cls, data: dict, index: int) -> 'AccountConfig':
 		"""从字典创建 AccountConfig"""
 		provider = data.get('provider', 'anyrouter')
 		name = data.get('name', f'Account {index + 1}')
+		access_token = data.get('access_token')
 
 		return cls(
 			cookies=data.get('cookies'),
@@ -169,6 +171,7 @@ class AccountConfig:
 			name=name if name else None,
 			email=data.get('email'),
 			password=data.get('password'),
+			access_token=access_token.strip() if isinstance(access_token, str) else None,
 		)
 
 	def has_login_credentials(self) -> bool:
@@ -205,26 +208,24 @@ def load_accounts_config() -> list[AccountConfig] | None:
 				print(f'ERROR: Account {i + 1} configuration format is incorrect')
 				return None
 
-			if 'api_user' not in account_dict:
-				has_login = account_dict.get('email') and account_dict.get('password')
-				if not has_login:
-					print(
-						f'ERROR: Account {i + 1} missing required field (api_user) - only email+password login can omit it'
-					)
+			account = AccountConfig.from_dict(account_dict, i)
+			if 'access_token' in account_dict:
+				if not account.access_token or not all('!' <= char <= '~' for char in account.access_token):
+					print(f'ERROR: Account {i + 1} access_token must be a non-empty token without spaces')
 					return None
-
-			has_cookies = 'cookies' in account_dict and account_dict['cookies']
-			has_login = account_dict.get('email') and account_dict.get('password')
-
-			if not has_cookies and not has_login:
-				print(f'ERROR: Account {i + 1} must have either cookies or email+password')
-				return None
+			elif not account.has_login_credentials():
+				if 'api_user' not in account_dict:
+					print(f'ERROR: Account {i + 1} missing required field (api_user) for cookie authentication')
+					return None
+				if not account.cookies:
+					print(f'ERROR: Account {i + 1} must have access_token, cookies or email+password')
+					return None
 
 			if 'name' in account_dict and not account_dict['name']:
 				print(f'ERROR: Account {i + 1} name field cannot be empty')
 				return None
 
-			accounts.append(AccountConfig.from_dict(account_dict, i))
+			accounts.append(account)
 
 		return accounts
 	except Exception as e:

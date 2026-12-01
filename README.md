@@ -80,11 +80,20 @@
 
 **字段说明**：
 
-- `email` + `password`：推荐的浏览器登录方式，登录成功后会自动获取 cookies 与用户标识
+- `access_token`：新版 AnyRouter 定时签到使用的个人访问令牌，在「安全与访问」中创建，勾选 `profile:read` 和 `wallet:write`。这个配置适用于 `https://anyrouter.top`。
+- `email` + `password`：支持邮箱密码的旧版站点可使用浏览器登录获取 cookies 与用户标识
 - `cookies`：兼容旧版的 session cookies 登录方式
 - `api_user`：session cookies 登录时用于请求头的 new-api-user 参数；邮箱密码登录可省略
 - `provider` (可选)：指定使用的服务商，默认为 `anyrouter`
 - `name` (可选)：自定义账号显示名称，用于通知和日志中标识账号
+
+新版 AnyRouter 的 `ANYROUTER_ACCOUNTS` 示例。多个账号可以各填一条：
+
+```json
+[
+  {"name": "AnyRouter", "access_token": "在安全与访问中创建的个人访问令牌"}
+]
+```
 
 **默认值说明**：
 

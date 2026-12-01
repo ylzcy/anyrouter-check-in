@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import sys
+from dataclasses import replace
 from datetime import datetime
 
 if hasattr(sys.stdout, 'reconfigure'):
@@ -41,6 +42,7 @@ from utils.proxy import get_playwright_proxy, get_proxy_server
 load_dotenv()
 
 BALANCE_HASH_FILE = 'balance_hash.txt'
+ANYROUTER_ORIGIN = 'https://anyrouter.top'
 
 
 def load_balance_hash():
@@ -366,11 +368,19 @@ async def check_in_account(account: AccountConfig, account_index: int, app_confi
 
 	print(f'[INFO] {account_name}: Using provider "{account.provider}" ({provider_config.domain})')
 
-	# 邮箱密码优先
 	all_cookies = None
 	resolved_api_user: str | None = None
 	auth_method = None
-	if account.has_login_credentials():
+	if account.access_token:
+		if provider_config.domain.rstrip('/') != ANYROUTER_ORIGIN:
+			print(f'[FAILED] {account_name}: access_token is only supported for {ANYROUTER_ORIGIN}')
+			return False, None, None
+		provider_config = replace(
+			provider_config, domain=ANYROUTER_ORIGIN, user_info_path='/api/user/self', sign_in_path='/api/user/checkin'
+		)
+		all_cookies = await prepare_cookies(account_name, provider_config, {})
+		auth_method = 'personal access token'
+	elif account.has_login_credentials():
 		print(f'[INFO] {account_name}: Attempting email/password login (priority)...')
 		assert account.email is not None and account.password is not None
 		login_result = await login_with_credentials(
@@ -395,7 +405,7 @@ async def check_in_account(account: AccountConfig, account_index: int, app_confi
 		all_cookies = await prepare_cookies(account_name, provider_config, user_cookies)
 		auth_method = 'session cookies'
 
-	if not all_cookies:
+	if all_cookies is None or (not all_cookies and not account.access_token):
 		return False, None, None
 
 	print(f'[AUTH] {account_name}: Using auth method -> {auth_method}')
@@ -448,14 +458,17 @@ def run_check_in_requests(
 				'Sec-Fetch-Site': 'same-origin',
 			}
 
-			api_user = api_user_override or account.api_user
-			if api_user:
-				headers[provider_config.api_user_key] = api_user
+			if account.access_token:
+				headers['Authorization'] = f'Bearer {account.access_token}'
+			else:
+				api_user = api_user_override or account.api_user
+				if api_user:
+					headers[provider_config.api_user_key] = api_user
 
 			user_info_url = f'{provider_config.domain}{provider_config.user_info_path}'
 			user_info_before = get_user_info(client, headers, user_info_url)
 			if (
-				provider_config.domain.rstrip('/') == 'https://anyrouter.top'
+				provider_config.domain.rstrip('/') == ANYROUTER_ORIGIN
 				and provider_config.user_info_path == '/api/user/self'
 				and user_info_before.get('status_code') == httpx.codes.UNAUTHORIZED
 			):
